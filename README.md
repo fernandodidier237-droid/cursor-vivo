@@ -1,4 +1,6 @@
-# Cursor Vivo 2.0
+# Cursor Vivo 3.0
+
+![Simulación de la ampliación y el halo](docs/gesto.gif)
 
 Agita el mouse de lado a lado para localizar el puntero. Cada cambio de dirección lo hace crecer un poco más. Cuando paras, recupera su tamaño normal. Si cruzas de un enlace a un campo de texto, la mano se transforma en una barra sin perder el punto de clic.
 
@@ -7,6 +9,16 @@ Agita el mouse de lado a lado para localizar el puntero. Cada cambio de direcci�
 Abre **Cursor Vivo** en el menú de aplicaciones. Puedes pausar el efecto, configurar un máximo entre 2× y 30×, cambiar la sensibilidad y elegir cuánto dura la ampliación y su animación. Los cambios se aplican al instante. **Probar sobre el puntero** muestra el máximo seleccionado sin necesidad de agitar el mouse.
 
 El ajuste inicial es 15×, con sensibilidad 5 de 10, 330 ms de espera y 220 ms de animación.
+
+### Perfiles y accesibilidad
+
+- **Trabajo, Juegos y Presentación** guardan ajustes independientes. La primera actualización conserva los valores previos en Trabajo.
+- **Doble Ctrl** muestra el máximo sin agitar. El panel permite desactivarlo.
+- Elige entre cinco animaciones, activa un halo de color y pulsa la ilustración para ver una simulación. El botón de prueba actúa sobre el puntero real.
+- El crecimiento adaptable responde a la velocidad de los movimientos alternos. El ajuste de monitor tiene en cuenta la altura de la pantalla al iniciar el gesto.
+- El modo gaming bloquea el efecto en cualquier ventana activa de pantalla completa. Para otras excepciones escribe clases de ventana separadas por comas. En X11 puedes averiguarlas con `xprop WM_CLASS`.
+- En X11 el contraste automático elige el color del halo según la luminosidad de un píxel al iniciar el gesto. El color se procesa localmente.
+- El panel sigue la apariencia del sistema y el idioma español o inglés. El botón de actualización abre la versión publicada en GitHub. No se descarga ni ejecuta código automáticamente.
 
 ## Compatibilidad
 
@@ -22,17 +34,19 @@ La extensión de Wayland es experimental. No se ha probado en hardware con escal
 Desactiva otras extensiones que amplíen el cursor, como Wiggle. Instala las dependencias y ejecuta el instalador **sin sudo**.
 
 ```sh
-sudo apt install git build-essential pkg-config libglib2.0-dev libx11-dev libxfixes-dev libxrender-dev python3-gi python3-gi-cairo python3-cairo gir1.2-rsvg-2.0 gir1.2-adw-1
+sudo apt install git build-essential pkg-config libglib2.0-dev libx11-dev libxfixes-dev libxrender-dev libxrandr-dev libgdk-pixbuf-2.0-dev zenity python3-gi python3-gi-cairo python3-cairo gir1.2-rsvg-2.0 gir1.2-adw-1
 git clone https://github.com/fernandodidier237-droid/cursor-vivo.git
 cd cursor-vivo
-./install.sh
+./setup.sh
 ```
+
+Para actualizar, ejecuta `git pull --ff-only` y luego `./setup.sh` desde el repositorio. También puedes usar `./install.sh` directamente. Cierra y vuelve a abrir el panel tras actualizar.
 
 En X11, el servicio arranca inmediatamente. En GNOME 46 también se prepara la extensión para la próxima sesión Wayland. Si instalas primero en Wayland y luego pasas a X11, vuelve a ejecutar el instalador desde X11. El panel requiere libadwaita 1.4 o superior.
 
 ## Calidad de imagen
 
-X11 detecta el tema y tamaño de GNOME, busca el tema en las carpetas de iconos del usuario y del sistema y añade Adwaita como alternativa. Si encuentra dibujos SVG compatibles en `cursors_scalable`, como los de Catppuccin, genera imágenes a 4×, 8× y 15× para cursores de hasta 64 píxeles. Por encima de 15× se amplía la imagen de mayor resolución. Con temas de mapas de bits usa el tamaño disponible que mejor coincide.
+X11 detecta el tema y tamaño de GNOME, busca el tema en las carpetas de iconos del usuario y del sistema y añade Adwaita como alternativa. Si encuentra dibujos SVG compatibles en `cursors_scalable`, como los de Catppuccin, genera bajo demanda imágenes a 4×, 8×, 15× y 30× para cursores de hasta 64 píxeles. Con temas de mapas de bits usa el tamaño disponible que mejor coincide.
 
 Los diseños se reconocen por sus píxeles. Los cursores personalizados sin coincidencia y la extensión Wayland amplían la imagen activa, por lo que pueden perder nitidez. No se incluyen temas ni imágenes de terceros.
 
@@ -47,16 +61,7 @@ Para la prueba visual opcional, instala `xdotool` y `gir1.2-gtk-3.0`. Ejecuta `/
 
 ## Desinstalación
 
-```sh
-systemctl --user disable --now cursor-vivo.service
-gnome-extensions uninstall cursor-vivo@fernandodidier237-droid
-rm -f ~/.config/systemd/user/cursor-vivo.service ~/.local/share/applications/cursor-vivo.desktop
-rm -f ~/.local/share/cursor-vivo/{cursor-vivo,atlas.py,panel.py,schemas/gschemas.compiled,schemas/io.github.cursorvivo.gschema.xml}
-rm -f ~/.cache/cursor-vivo/{atlas.bin,lock}
-systemctl --user daemon-reload
-```
-
-Si solo instalaste la versión Wayland, omite los comandos de systemd.
+Cierra el panel y elige **Desinstalar** en `./setup.sh`. Tus preferencias permanecen guardadas en GSettings.
 
 ## Licencia
 

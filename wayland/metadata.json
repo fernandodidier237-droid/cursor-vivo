@@ -4,5 +4,5 @@
  "description":"Amplía el cursor activo al agitarlo en GNOME Wayland.",
  "shell-version":["46"],
  "settings-schema":"io.github.cursorvivo",
- "version":2
+ "version":3
 }

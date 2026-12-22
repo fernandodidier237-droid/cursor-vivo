@@ -20,6 +20,7 @@ static long now(void){
 typedef struct {int x,y;long t;} Point;
 static Point history[80];
 static int count;
+static double intensity=1,monitorFactor=1;
 static int shake(int x,int y,long t){
  if(count && t-history[count-1].t>155) count=0;
  if(count==80) count=0;
@@ -39,7 +40,10 @@ static int shake(int x,int y,long t){
    else if(dir && (p-hi)*dir>0){dist+=fabs(p-hi);hi=p;}
    else if(dir && (hi-p)*dir>=34*threshold){turns++;latest=i;dist+=fabs(p-hi);dir=-dir;hi=p;}
   }
-  if(latest==count-1 && turns>=3 && dist>=215*threshold && side<dist*.23 && t-history[0].t>=70) return 1;
+  if(latest==count-1 && turns>=3 && dist>=215*threshold && side<dist*.23 && t-history[0].t>=70){
+   intensity=g_settings_get_boolean(prefs,"adaptive")?CLAMP(dist/(t-history[0].t)/1.65,.65,2.4):1;
+   return 1;
+  }
  }
  return 0;
 }
@@ -49,6 +53,7 @@ static Picture src,dst;
 static XRenderPictFormat *fmt;
 static int w,h,hx,hy,active,debug;
 #include "hd.h"
+#include "effects.h"
 static int capture(void){
  XFixesCursorImage *im=XFixesGetCursorImage(d);
  if(!im)return 0;
@@ -60,7 +65,7 @@ static int capture(void){
  if(debug)fprintf(stderr,"cursor %dx%d hot %d,%d serial %lu\n",w,h,hx,hy,im->cursor_serial);
  XFree(im);
  if(!(alpha>>24)){free(data);return 0;}
- data=high_res(data);
+ data=ring(high_res(data));
  XImage *img=XCreateImage(d,DefaultVisual(d,DefaultScreen(d)),32,ZPixmap,0,(char*)data,w,h,32,0);
  if(!img){free(data);return 0;}
  Pixmap pm=XCreatePixmap(d,root,w,h,32);
@@ -94,6 +99,7 @@ int main(int argc,char **argv){
  (void)argv;debug=argc>1;
  settings_init();load_atlas();
  d=XOpenDisplay(NULL);if(!d)return 1;
+ XSetErrorHandler(ignore_xerror);
  root=DefaultRootWindow(d);
  int ev,err,major=5,minor=0;
  if(!XFixesQueryExtension(d,&ev,&err)||!XFixesQueryVersion(d,&major,&minor)||major<4)return 2;
@@ -111,8 +117,10 @@ int main(int argc,char **argv){
  dst=XRenderCreatePicture(d,win,fmt,0,NULL);
  XFixesSelectCursorInput(d,root,XFixesDisplayCursorNotifyMask);
  signal(SIGINT,stop);signal(SIGTERM,stop);
- int px=-1,py=-1;long last=0,until=0,frame=0;
- double scale=1,target=1;
+ int px=-1,py=-1;long last=0,until=0;
+ double scale=1,target=1,from=1;
+ long rise=0,tap=0;
+ int ctrl=0;
  while(!done){
   while(g_main_context_iteration(NULL,FALSE)){}
   if(!enabled){reset();until=0;preview=0;usleep(80000);continue;}
@@ -122,38 +130,46 @@ int main(int argc,char **argv){
   if(!XQueryPointer(d,root,&r,&ch,&x,&y,&a,&b,&mask)){reset();until=0;usleep(50000);continue;}
   long t=now();
   if(mask&(Button1Mask|Button2Mask|Button3Mask)){reset();until=0;px=x;py=y;usleep(18000);continue;}
+  int key=(mask&ControlMask)!=0;
+  if(key&&!ctrl&&g_settings_get_boolean(prefs,"double-ctrl")){
+   if(t-tap<370 && t-tap>55){preview=1;tap=0;}else tap=t;
+  }
+  ctrl=key;
   if(preview||x!=px||y!=py){
    px=x;py=y;last=t;
    if(preview||shake(x,y,t)){
     int test=preview;preview=0;
+    if(blocked()){reset();until=0;continue;}
     if(test){reset();until=0;}
+    if(!active)prepare(x,y);
+    from=active?scale:1;rise=t;
     if(!active)load_atlas();
     if(!active && XGetSelectionOwner(d,cm)!=None){
      level=4;
-     if(capture()){scale=1;target=test?maximum:fmin(4,maximum);frame=t-8;until=t+duration+hold;change=0;}
+     if(capture()){scale=1;target=test?maximum:fmin(1+3*intensity*monitorFactor,maximum);until=t+duration+hold;change=0;}
     }else if(active){
      // Each additional reversal adds one step, independent of polling rate.
-     target=fmin(maximum,(until-t<duration ? scale : target)+1.25);
+     target=fmin(maximum,(until-t<duration ? scale : target)+1.25*intensity*monitorFactor);
      until=t+duration+hold;
     }
    }
   }
   if(t<until){
    target=fmin(target,maximum);
-   double dt=fmin(50,t-frame);frame=t;
+   double u=fmin(1.,(t-rise)/fmin(hold,duration*.75));
    if(until-t>duration){
-    scale+=(target-scale)*(1-exp(-dt/(duration*.236)));
-    if(target-scale<0.015)scale=target;
+    scale=from+(target-from)*curve(u);
+    scale=CLAMP(scale,1,maximum);
    }else{
     double u=(until-t)/(double)duration;
-    scale=1+(target-1)*u*u*(3-2*u);
+    scale=1+(target-1)*curve(u);
    }
-   int next=scale>8?15:scale>4?8:4;
+   int next=scale>15?30:scale>8?15:scale>4?8:4;
    if(next!=level){level=next;change=1;}
    if(change&&!capture()){reset();until=0;continue;}
    draw(x,y,fmin(maximum,scale));
   }else if(active)reset();
-  usleep(active?8000:(t-last<500?12000:32000));
+  usleep(active?8000:(t-last<500?12000:44000));
  }
  reset();XCloseDisplay(d);return 0;
 }

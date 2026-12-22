@@ -6,5 +6,16 @@
   <key name="duration" type="i"><range min="80" max="500"/><default>220</default></key>
   <key name="hold" type="i"><range min="100" max="1500"/><default>330</default></key>
   <key name="preview" type="i"><default>0</default></key>
+  <key name="adaptive" type="b"><default>true</default></key>
+  <key name="halo" type="b"><default>false</default></key>
+  <key name="contrast" type="b"><default>false</default></key>
+  <key name="double-ctrl" type="b"><default>true</default></key>
+  <key name="gaming" type="b"><default>false</default></key>
+  <key name="color" type="s"><default>'#b58aff'</default></key>
+  <key name="excluded" type="s"><default>''</default></key>
+  <key name="animation" type="i"><default>0</default></key>
+  <key name="profile" type="i"><default>0</default></key>
+  <key name="profiles" type="s"><default>'{}'</default></key>
+  <key name="monitors" type="b"><default>true</default></key>
  </schema>
 </schemalist>

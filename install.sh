@@ -20,13 +20,14 @@ if [ "${XDG_SESSION_TYPE:-}" = x11 ]; then
 fi
 install -m644 wayland/schemas/* "$dest/schemas/"
 install -m755 panel.py "$dest/"
+install -m644 preview.py cursor-vivo.svg "$dest/"
 cat > "$HOME/.local/share/applications/cursor-vivo.desktop" <<ENTRY
 [Desktop Entry]
 Type=Application
 Name=Cursor Vivo
 Comment=Ajustar la ampliación del puntero
 Exec=/usr/bin/python3 "$dest/panel.py"
-Icon=input-mouse
+Icon=$dest/cursor-vivo.svg
 Categories=Settings;Accessibility;
 Terminal=false
 ENTRY

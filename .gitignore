@@ -1,0 +1,6 @@
+/cursor-vivo
+/cursor-vivo.new
+/atlas.bin
+/atlas.tmp
+*.log
+__pycache__/

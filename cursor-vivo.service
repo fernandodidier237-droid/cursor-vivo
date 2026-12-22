@@ -1,0 +1,17 @@
+[Unit]
+Description=Cursor Vivo - ampliar el puntero al agitar el ratón
+PartOf=graphical-session.target
+After=graphical-session-pre.target
+ConditionEnvironment=XDG_SESSION_TYPE=x11
+
+[Service]
+ExecStart=%h/.local/share/cursor-vivo/cursor-vivo
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=graphical-session.target

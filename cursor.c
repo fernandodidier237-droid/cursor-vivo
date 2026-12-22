@@ -1,0 +1,152 @@
+#include <X11/Xlib.h>
+#include <X11/Xutil.h>
+#include <X11/extensions/Xfixes.h>
+#include <X11/extensions/Xrender.h>
+#include <X11/extensions/shape.h>
+#include <stdint.h>
+#include <math.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <time.h>
+#include <unistd.h>
+static volatile sig_atomic_t done;
+static void stop(int sig){(void)sig;done=1;}
+static long now(void){
+ struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t);
+ return t.tv_sec*1000+t.tv_nsec/1000000;
+}
+typedef struct {int x,y;long t;} Point;
+static Point history[80];
+static int count;
+static int shake(int x,int y,long t){
+ if(count && t-history[count-1].t>155) count=0;
+ if(count==80) count=0;
+ history[count++]=(Point){x,y,t};
+ int start=0;
+ while(t-history[start].t>480) start++;
+ if(start){count-=start;for(int i=0;i<count;i++)history[i]=history[i+start];}
+ // Look for alternating strokes along a common axis, excluding circles and drift.
+ for(int a=0;a<8;a++){
+  double c=cos(a*M_PI/8),s=sin(a*M_PI/8),hi=0,side=0,low=0,high=0,dist=0;
+  int dir=0,turns=0,latest=0;
+  for(int i=1;i<count;i++){
+   double u=history[i].x-history[0].x,v=history[i].y-history[0].y;
+   double p=c*u+s*v,q=c*v-s*u;
+   low=fmin(low,q);high=fmax(high,q);side=high-low;
+   if(!dir && fabs(p)>=32){dir=p>0?1:-1;dist=fabs(p);hi=p;}
+   else if(dir && (p-hi)*dir>0){dist+=fabs(p-hi);hi=p;}
+   else if(dir && (hi-p)*dir>=34){turns++;latest=i;dist+=fabs(p-hi);dir=-dir;hi=p;}
+  }
+  if(latest==count-1 && turns>=3 && dist>=215 && side<dist*.23 && t-history[0].t>=70) return 1;
+ }
+ return 0;
+}
+static Display *d;
+static Window root,win;
+static Picture src,dst;
+static XRenderPictFormat *fmt;
+static int w,h,hx,hy,active,debug;
+#include "hd.h"
+static int capture(void){
+ XFixesCursorImage *im=XFixesGetCursorImage(d);
+ if(!im)return 0;
+ w=im->width;h=im->height;hx=im->xhot;hy=im->yhot;
+ if(!w||!h||w>256||h>256){XFree(im);return 0;}
+ uint32_t *data=calloc(w*h,4);if(!data)exit(1);
+ uint32_t alpha=0;
+ for(int i=0;i<w*h;i++){data[i]=im->pixels[i];alpha|=data[i];}
+ if(debug)fprintf(stderr,"cursor %dx%d hot %d,%d serial %lu\n",w,h,hx,hy,im->cursor_serial);
+ XFree(im);
+ if(!(alpha>>24)){free(data);return 0;}
+ data=high_res(data);
+ XImage *img=XCreateImage(d,DefaultVisual(d,DefaultScreen(d)),32,ZPixmap,0,(char*)data,w,h,32,0);
+ if(!img){free(data);return 0;}
+ Pixmap pm=XCreatePixmap(d,root,w,h,32);
+ GC gc=XCreateGC(d,pm,0,NULL);
+ XPutImage(d,pm,gc,img,0,0,0,0,w,h);
+ XFreeGC(d,gc);XDestroyImage(img);
+ if(src)XRenderFreePicture(d,src);
+ src=XRenderCreatePicture(d,pm,fmt,0,NULL);
+ XFreePixmap(d,pm);
+ XRenderSetPictureFilter(d,src,FilterBilinear,NULL,0);
+ return 1;
+}
+static void reset(void){
+ if(active){XFixesShowCursor(d,root);XUnmapWindow(d,win);XFlush(d);}
+ if(active&&debug)fprintf(stderr,"restored\n");
+ active=count=0;
+}
+static void draw(int x,int y,double scale){
+ scale/=resolution;
+ int width=ceil(w*scale),height=ceil(h*scale);
+ int left=x-lround((hx+.5)*scale-.5),top=y-lround((hy+.5)*scale-.5);
+ XMoveResizeWindow(d,win,left,top,width,height);
+ XFixed k=XDoubleToFixed(1/scale);
+ XTransform m={{{k,0,0},{0,k,0},{0,0,XDoubleToFixed(1)}}};
+ XRenderSetPictureTransform(d,src,&m);
+ if(!active){XMapRaised(d,win);XFixesHideCursor(d,root);active=1;}
+ XRenderComposite(d,PictOpSrc,src,None,dst,0,0,0,0,0,0,width,height);
+ XFlush(d);
+}
+int main(int argc,char **argv){
+ (void)argv;debug=argc>1;
+ load_atlas();
+ d=XOpenDisplay(NULL);if(!d)return 1;
+ root=DefaultRootWindow(d);
+ int ev,err,major=5,minor=0;
+ if(!XFixesQueryExtension(d,&ev,&err)||!XFixesQueryVersion(d,&major,&minor)||major<4)return 2;
+ XVisualInfo vi;
+ if(!XMatchVisualInfo(d,DefaultScreen(d),32,TrueColor,&vi))return 3;
+ fmt=XRenderFindVisualFormat(d,vi.visual);
+ if(!fmt||!fmt->direct.alphaMask)return 4;
+ Atom cm=XInternAtom(d,"_NET_WM_CM_S0",False);
+ XSetWindowAttributes attr={.override_redirect=True,.background_pixel=0,.border_pixel=0,.colormap=XCreateColormap(d,root,vi.visual,AllocNone)};
+ win=XCreateWindow(d,root,0,0,1,1,0,32,InputOutput,vi.visual,CWOverrideRedirect|CWBackPixel|CWBorderPixel|CWColormap,&attr);
+ XStoreName(d,win,"Cursor Vivo");
+ XserverRegion empty=XFixesCreateRegion(d,NULL,0);
+ XFixesSetWindowShapeRegion(d,win,ShapeInput,0,0,empty);
+ XFixesDestroyRegion(d,empty);
+ dst=XRenderCreatePicture(d,win,fmt,0,NULL);
+ XFixesSelectCursorInput(d,root,XFixesDisplayCursorNotifyMask);
+ signal(SIGINT,stop);signal(SIGTERM,stop);
+ int px=-1,py=-1;long last=0,until=0,frame=0;
+ double scale=1,target=1;
+ while(!done){
+  int change=0;
+  while(XPending(d)){XEvent e;XNextEvent(d,&e);if(e.type==ev+XFixesCursorNotify)change=1;}
+  int x,y,a,b;unsigned mask;Window r,ch;
+  if(!XQueryPointer(d,root,&r,&ch,&x,&y,&a,&b,&mask)){reset();until=0;usleep(50000);continue;}
+  long t=now();
+  if(mask&(Button1Mask|Button2Mask|Button3Mask)){reset();until=0;px=x;py=y;usleep(18000);continue;}
+  if(x!=px||y!=py){
+   px=x;py=y;last=t;
+   if(shake(x,y,t)){
+    if(!active && XGetSelectionOwner(d,cm)!=None){
+     level=4;
+     if(capture()){scale=1;target=4;frame=t-8;until=t+550;change=0;}
+    }else if(active){
+     // Each additional reversal adds one step, independent of polling rate.
+     target=fmin(15.,(until-t<220 ? scale : target)+1.25);
+     until=t+550;
+    }
+   }
+  }
+  if(t<until){
+   double dt=fmin(50,t-frame);frame=t;
+   if(until-t>220){
+    scale+=(target-scale)*(1-exp(-dt/52.));
+    if(target-scale<0.015)scale=target;
+   }else{
+    double u=(until-t)/220.;
+    scale=1+(target-1)*u*u*(3-2*u);
+   }
+   int next=scale>8?15:scale>4?8:4;
+   if(next!=level){level=next;change=1;}
+   if(change&&!capture()){reset();until=0;continue;}
+   draw(x,y,fmin(15.,scale));
+  }else if(active)reset();
+  usleep(active?8000:(t-last<500?12000:32000));
+ }
+ reset();XCloseDisplay(d);return 0;
+}

@@ -54,6 +54,24 @@ static XRenderPictFormat *fmt;
 static int w,h,hx,hy,active,debug;
 #include "hd.h"
 #include "effects.h"
+#include "edges.h"
+
+static uint32_t *enhance(uint32_t *pixels){
+ if(!g_settings_get_boolean(prefs,"neural") || resolution>=level)return pixels;
+ // Use existing vector artwork unchanged. Bound memory even for custom cursors.
+ while(resolution<level){
+  int f=level/resolution>8?4:level/resolution>4?8:level/resolution>2?4:2;
+  while(f>1 && MAX(w,h)*f>1024)f/=2;
+  if(f<2)break;
+  uint32_t *out=enlarge(pixels,w,h,f);
+  if(!out)break;
+  free(pixels);
+  pixels=out;
+  w*=f;h*=f;hx=hx*f+f/2;hy=hy*f+f/2;resolution*=f;
+  if(debug)fprintf(stderr,"Neural %dx%d\n",w,h);
+ }
+ return pixels;
+}
 static int capture(void){
  XFixesCursorImage *im=XFixesGetCursorImage(d);
  if(!im)return 0;
@@ -65,7 +83,7 @@ static int capture(void){
  if(debug)fprintf(stderr,"cursor %dx%d hot %d,%d serial %lu\n",w,h,hx,hy,im->cursor_serial);
  XFree(im);
  if(!(alpha>>24)){free(data);return 0;}
- data=ring(high_res(data));
+ data=ring(enhance(high_res(data)));
  XImage *img=XCreateImage(d,DefaultVisual(d,DefaultScreen(d)),32,ZPixmap,0,(char*)data,w,h,32,0);
  if(!img){free(data);return 0;}
  Pixmap pm=XCreatePixmap(d,root,w,h,32);

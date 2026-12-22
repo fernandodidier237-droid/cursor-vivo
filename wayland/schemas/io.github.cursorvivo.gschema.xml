@@ -17,5 +17,6 @@
   <key name="profile" type="i"><default>0</default></key>
   <key name="profiles" type="s"><default>'{}'</default></key>
   <key name="monitors" type="b"><default>true</default></key>
+  <key name="neural" type="b"><default>true</default></key>
  </schema>
 </schemalist>

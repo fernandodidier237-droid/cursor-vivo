@@ -54,7 +54,7 @@ def open_panel(app):
         return row
     profile=combo(status,tr("Perfil","Profile"),[tr("Trabajo","Work"),tr("Juegos","Gaming"),tr("Presentación","Presentation")],"profile")
     def choose(row,*args):
-        keys=['maximum','hold','duration','sensitivity','halo','color','gaming','contrast','animation','adaptive','excluded','double-ctrl','monitors']
+        keys=['neural','maximum','hold','duration','sensitivity','halo','color','gaming','contrast','animation','adaptive','excluded','double-ctrl','monitors']
         data=json.loads(prefs.get_string('profiles'))
         data[str(prefs.get_int('profile'))]={k:prefs[k] for k in keys}
         prefs.set_string('profiles',json.dumps(data))
@@ -151,6 +151,8 @@ def open_panel(app):
     prefs.connect('changed::color',sync_color)
     sync_color()
     if os.environ.get('XDG_SESSION_TYPE')=='x11':
+        toggle(style,'neural',tr('Nitidez con IA local','Local AI sharpening'),
+               tr('Reconstruye los bordes cuando falta una versión vectorial.', 'Reconstruct edges when vector artwork is unavailable.'))
         toggle(style,'contrast',tr('Halo de contraste automático','Automatic contrast halo'),tr('Elige blanco o negro al iniciar el gesto.','Chooses black or white at gesture start.'))
     toggle(style,'monitors',tr('Adaptar al monitor','Adjust to monitor height'))
     filters=Adw.PreferencesGroup(title=tr('Aplicaciones','Applications'))
@@ -159,7 +161,7 @@ def open_panel(app):
     entry=Adw.EntryRow(title=tr('Clases de ventana excluidas, separadas por comas','Excluded window classes, comma separated'))
     prefs.bind('excluded',entry,'text',Gio.SettingsBindFlags.DEFAULT)
     filters.add(entry)
-    controls.extend(['adaptive','double-ctrl','halo','contrast','color','animation','monitors','gaming','excluded'])
+    controls.extend(['neural','adaptive','double-ctrl','halo','contrast','color','animation','monitors','gaming','excluded'])
     reset=Gtk.Button(label=tr('Restablecer valores','Reset current profile'),css_classes=['flat'],halign=Gtk.Align.CENTER)
     reset.connect('clicked',lambda b:[prefs.reset(k) for k in controls])
     box.append(reset)

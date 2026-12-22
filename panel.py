@@ -14,7 +14,7 @@ def open_panel(app):
     if app.get_active_window():
         app.get_active_window().present()
         return
-    win=Adw.ApplicationWindow(application=app,title='Cursor Vivo',default_width=490,default_height=630)
+    win=Adw.ApplicationWindow(application=app,title='Cursor Vivo',default_width=560,default_height=630)
     view=Adw.ToolbarView()
     win.set_content(view)
     bar=Adw.HeaderBar()
@@ -41,21 +41,24 @@ def open_panel(app):
         row=Adw.ActionRow(title=label)
         group.add(row)
         scale=Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL,low,high,step)
-        scale.set_size_request(140,-1)
+        scale.set_size_request(115,-1)
         scale.set_round_digits(0)
         scale.set_valign(Gtk.Align.CENTER)
-        value=Gtk.Label(width_chars=8,xalign=1,css_classes=['accent','numeric'])
+        value=Gtk.SpinButton(adjustment=scale.get_adjustment(),digits=0,
+                             numeric=True,snap_to_ticks=False,width_chars=4,
+                             valign=Gtk.Align.CENTER)
+        value.set_tooltip_text(f'{label} ({low}–{high})')
         row.add_suffix(scale)
         row.add_suffix(value)
-        def refresh(*args,k=key,s=scale,v=value,u=unit):
-            number=prefs.get_int(k)
-            s.set_value(number)
-            v.set_text(f'{number}{u}')
+        row.add_suffix(Gtk.Label(label=unit.strip(),width_chars=4,xalign=0))
+        row.set_activatable_widget(value)
+        def refresh(*args,k=key,s=scale):
+            s.set_value(prefs.get_int(k))
         refresh()
         prefs.connect('changed::'+key,refresh)
         scale.connect('value-changed',lambda s,k=key:prefs.set_int(k,round(s.get_value())))
         controls.append(key)
-    info=Gtk.Label(label='Una sensibilidad mayor requiere menos recorrido. Los cambios se guardan al instante.',wrap=True,xalign=0,css_classes=['dim-label'])
+    info=Gtk.Label(label='Escribe un número y pulsa Enter o cambia de campo para guardarlo. También puedes usar los deslizadores.',wrap=True,xalign=0,css_classes=['dim-label'])
     box.append(info)
     test=Gtk.Button(label='Probar sobre el puntero',css_classes=['suggested-action','pill'],halign=Gtk.Align.CENTER)
     test.connect('clicked',lambda b:prefs.set_int('preview',(prefs.get_int('preview')+1)%1000000))
@@ -67,4 +70,5 @@ def open_panel(app):
     win.present()
 
 app.connect('activate',open_panel)
-app.run(None)
+if __name__ == '__main__':
+    app.run(None)

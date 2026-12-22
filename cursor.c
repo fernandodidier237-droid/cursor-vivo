@@ -59,12 +59,13 @@ static int w,h,hx,hy,active,debug;
 static uint32_t *enhance(uint32_t *pixels){
  if(!g_settings_get_boolean(prefs,"neural") || resolution>=level)return pixels;
  // Use existing vector artwork unchanged. Bound memory even for custom cursors.
- while(resolution<level){
-  int f=level/resolution>8?4:level/resolution>4?8:level/resolution>2?4:2;
+ // One inference only: reprocessing predicted pixels amplifies minor errors.
+ {
+  int f=level/resolution>4?8:level/resolution>2?4:2;
   while(f>1 && MAX(w,h)*f>1024)f/=2;
-  if(f<2)break;
+  if(f<2)return pixels;
   uint32_t *out=enlarge(pixels,w,h,f);
-  if(!out)break;
+  if(!out)return pixels;
   free(pixels);
   pixels=out;
   w*=f;h*=f;hx=hx*f+f/2;hy=hy*f+f/2;resolution*=f;

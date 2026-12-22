@@ -3,6 +3,32 @@
 #include <stdlib.h>
 #include <string.h>
 #include "weights.h"
+// Separable tent filter across patch boundaries, in premultiplied ARGB.
+static void smooth_edges(uint32_t *p,int width,int height){
+    const int radius=1;
+    uint32_t *tmp=malloc((size_t)width*height*sizeof(*tmp));
+    if(!tmp)return;
+    for(int axis=0;axis<2;axis++){
+        int step=axis?width:1, limit=axis?height:width;
+        for(int y=0;y<height;y++)for(int x=0;x<width;x++){
+            int i=y*width+x,pos=axis?y:x;
+            unsigned rb=p[i]&0xff00ff,ag=(p[i]>>8)&0xff00ff;
+            for(int k=-radius;k<=radius;k++){
+                int q=pos+k;
+                if(q<0||q>=limit)continue;
+                uint32_t a=p[i+k*step];
+                rb+=a&0xff00ff;
+                ag+=(a>>8)&0xff00ff;
+            }
+            unsigned n=4;
+            tmp[i]=(((rb&65535)+2)/n)|((((rb>>16)+2)/n)<<16)
+                  |((((ag&65535)+2)/n)<<8)|((((ag>>16)+2)/n)<<24);
+        }
+        uint32_t *swap=p;p=tmp;tmp=swap;
+    }
+    free(tmp);
+}
+
 
 // Shared 3x3 -> 8x8 subpixel model for premultiplied color and opacity.
 static void dense(const float *in,int ni,const float *matrix,const float *bias,
@@ -69,5 +95,6 @@ static uint32_t *enlarge(const uint32_t *pixels,int width,int height,int f){
         }
         for(int shift=24;shift>=0;shift-=8)infer(patch,shift,f,dst,stride);
     }
+    if(f>=4) smooth_edges(result,stride,height*f);
     return result;
 }

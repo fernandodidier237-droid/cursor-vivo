@@ -1,3 +1,5 @@
+> **Windows x64 · 4.0 Preview** — [Instalación, pruebas y limitaciones](windows/README.md). La guía siguiente corresponde a Linux.
+
 # Cursor Vivo 3.2.0 — Smart Contours
 
 ![Simulación de la ampliación y el halo](docs/gesto.gif)

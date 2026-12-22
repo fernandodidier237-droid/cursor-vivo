@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <time.h>
 #include <unistd.h>
+#include "settings.h"
 static volatile sig_atomic_t done;
 static void stop(int sig){(void)sig;done=1;}
 static long now(void){
@@ -34,11 +35,11 @@ static int shake(int x,int y,long t){
    double u=history[i].x-history[0].x,v=history[i].y-history[0].y;
    double p=c*u+s*v,q=c*v-s*u;
    low=fmin(low,q);high=fmax(high,q);side=high-low;
-   if(!dir && fabs(p)>=32){dir=p>0?1:-1;dist=fabs(p);hi=p;}
+   if(!dir && fabs(p)>=32*threshold){dir=p>0?1:-1;dist=fabs(p);hi=p;}
    else if(dir && (p-hi)*dir>0){dist+=fabs(p-hi);hi=p;}
-   else if(dir && (hi-p)*dir>=34){turns++;latest=i;dist+=fabs(p-hi);dir=-dir;hi=p;}
+   else if(dir && (hi-p)*dir>=34*threshold){turns++;latest=i;dist+=fabs(p-hi);dir=-dir;hi=p;}
   }
-  if(latest==count-1 && turns>=3 && dist>=215 && side<dist*.23 && t-history[0].t>=70) return 1;
+  if(latest==count-1 && turns>=3 && dist>=215*threshold && side<dist*.23 && t-history[0].t>=70) return 1;
  }
  return 0;
 }
@@ -91,7 +92,7 @@ static void draw(int x,int y,double scale){
 }
 int main(int argc,char **argv){
  (void)argv;debug=argc>1;
- load_atlas();
+ settings_init();load_atlas();
  d=XOpenDisplay(NULL);if(!d)return 1;
  root=DefaultRootWindow(d);
  int ev,err,major=5,minor=0;
@@ -113,38 +114,44 @@ int main(int argc,char **argv){
  int px=-1,py=-1;long last=0,until=0,frame=0;
  double scale=1,target=1;
  while(!done){
+  while(g_main_context_iteration(NULL,FALSE)){}
+  if(!enabled){reset();until=0;preview=0;usleep(80000);continue;}
   int change=0;
   while(XPending(d)){XEvent e;XNextEvent(d,&e);if(e.type==ev+XFixesCursorNotify)change=1;}
   int x,y,a,b;unsigned mask;Window r,ch;
   if(!XQueryPointer(d,root,&r,&ch,&x,&y,&a,&b,&mask)){reset();until=0;usleep(50000);continue;}
   long t=now();
   if(mask&(Button1Mask|Button2Mask|Button3Mask)){reset();until=0;px=x;py=y;usleep(18000);continue;}
-  if(x!=px||y!=py){
+  if(preview||x!=px||y!=py){
    px=x;py=y;last=t;
-   if(shake(x,y,t)){
+   if(preview||shake(x,y,t)){
+    int test=preview;preview=0;
+    if(test){reset();until=0;}
+    if(!active)load_atlas();
     if(!active && XGetSelectionOwner(d,cm)!=None){
      level=4;
-     if(capture()){scale=1;target=4;frame=t-8;until=t+550;change=0;}
+     if(capture()){scale=1;target=test?maximum:fmin(4,maximum);frame=t-8;until=t+duration+hold;change=0;}
     }else if(active){
      // Each additional reversal adds one step, independent of polling rate.
-     target=fmin(15.,(until-t<220 ? scale : target)+1.25);
-     until=t+550;
+     target=fmin(maximum,(until-t<duration ? scale : target)+1.25);
+     until=t+duration+hold;
     }
    }
   }
   if(t<until){
+   target=fmin(target,maximum);
    double dt=fmin(50,t-frame);frame=t;
-   if(until-t>220){
-    scale+=(target-scale)*(1-exp(-dt/52.));
+   if(until-t>duration){
+    scale+=(target-scale)*(1-exp(-dt/(duration*.236)));
     if(target-scale<0.015)scale=target;
    }else{
-    double u=(until-t)/220.;
+    double u=(until-t)/(double)duration;
     scale=1+(target-1)*u*u*(3-2*u);
    }
    int next=scale>8?15:scale>4?8:4;
    if(next!=level){level=next;change=1;}
    if(change&&!capture()){reset();until=0;continue;}
-   draw(x,y,fmin(15.,scale));
+   draw(x,y,fmin(maximum,scale));
   }else if(active)reset();
   usleep(active?8000:(t-last<500?12000:32000));
  }

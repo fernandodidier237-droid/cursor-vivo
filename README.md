@@ -1,50 +1,62 @@
-# Cursor Vivo
+# Cursor Vivo 2.0
 
-¿Perdiste el puntero entre ventanas? Agita el mouse de lado a lado para encontrarlo. El cursor empieza a crecer hasta 4× y, si sigues cambiando de dirección, alcanza 15×. Al parar, vuelve suavemente a su tamaño normal.
+Agita el mouse de lado a lado para localizar el puntero. Cada cambio de dirección lo hace crecer un poco más. Cuando paras, recupera su tamaño normal. Si cruzas de un enlace a un campo de texto, la mano se transforma en una barra sin perder el punto de clic.
 
-El efecto conserva la forma del puntero y su punto de clic. Si pasas de un enlace a un campo de texto, la mano ampliada cambia a una barra. Al pulsar un botón del mouse, la ampliación termina.
+## Preferencias
+
+Abre **Cursor Vivo** en el menú de aplicaciones. Puedes pausar el efecto, configurar un máximo entre 2× y 30×, cambiar la sensibilidad y elegir cuánto dura la ampliación y su animación. Los cambios se aplican al instante. **Probar sobre el puntero** muestra el máximo seleccionado sin necesidad de agitar el mouse.
+
+El ajuste inicial es 15×, con sensibilidad 5 de 10, 330 ms de espera y 220 ms de animación.
 
 ## Compatibilidad
 
-Probado en Zorin OS 18.2 con GNOME 46, X11 y compositor activo. Requiere una sesión X11 con systemd de usuario. Wayland no está soportado. Puedes comprobar tu sesión con `echo "$XDG_SESSION_TYPE"`.
+| Sesión | Implementación | Pruebas |
+|---|---|---|
+| X11 con compositor | Servicio de usuario con XFixes y XRender | Zorin OS 18.2, dos monitores |
+| GNOME 46 Wayland | Extensión de GNOME Shell | Sesión virtual con movimiento simulado y vista previa |
 
-## Instalación en Zorin OS o Ubuntu
+La extensión de Wayland es experimental. No se ha probado en hardware con escalas distintas por monitor. Otros compositores Wayland no son compatibles. Comprueba tu sesión con `echo "$XDG_SESSION_TYPE"`.
 
-Desactiva antes otras extensiones que amplíen el cursor, como Wiggle. Desde la carpeta del repositorio, ejecuta:
+## Instalación en Zorin OS 18 o Ubuntu 24.04 con GNOME
+
+Desactiva otras extensiones que amplíen el cursor, como Wiggle. Instala las dependencias y ejecuta el instalador **sin sudo**.
 
 ```sh
-sudo apt install build-essential libx11-dev libxfixes-dev libxrender-dev python3-gi python3-gi-cairo python3-cairo gir1.2-rsvg-2.0
+sudo apt install git build-essential pkg-config libglib2.0-dev libx11-dev libxfixes-dev libxrender-dev python3-gi python3-gi-cairo python3-cairo gir1.2-rsvg-2.0 gir1.2-adw-1
+git clone https://github.com/fernandodidier237-droid/cursor-vivo.git
+cd cursor-vivo
 ./install.sh
 ```
 
-El instalador compila el programa, genera las imágenes localmente y activa el servicio al iniciar sesión. Ejecuta el instalador sin sudo.
+En X11, el servicio arranca inmediatamente. En GNOME 46 también se prepara la extensión para la próxima sesión Wayland. Si instalas primero en Wayland y luego pasas a X11, vuelve a ejecutar el instalador desde X11. El panel requiere libadwaita 1.4 o superior.
 
 ## Calidad de imagen
 
-Con el cursor configurado a 24 píxeles, el programa reconoce los diseños de Adwaita y Catppuccin Mocha Mauve por sus píxeles. Busca Adwaita en `/usr/share/icons/Adwaita` y Catppuccin en `~/.local/share/icons/catppuccin-mocha-mauve-cursors`. Los temas no se incluyen.
+X11 detecta el tema y tamaño de GNOME, busca el tema en las carpetas de iconos del usuario y del sistema y añade Adwaita como alternativa. Si encuentra dibujos SVG compatibles en `cursors_scalable`, como los de Catppuccin, genera imágenes a 4×, 8× y 15× para cursores de hasta 64 píxeles. Por encima de 15× se amplía la imagen de mayor resolución. Con temas de mapas de bits usa el tamaño disponible que mejor coincide.
 
-Catppuccin usa sus SVG locales para generar imágenes a 4×, 8× y 15×. Adwaita aprovecha su versión de 96 píxeles. Si no encuentra una coincidencia, amplía la imagen actual, que puede verse menos nítida. Repite la instalación si actualizas el tema.
+Los diseños se reconocen por sus píxeles. Los cursores personalizados sin coincidencia y la extensión Wayland amplían la imagen activa, por lo que pueden perder nitidez. No se incluyen temas ni imágenes de terceros.
 
-## Control del servicio
+## Diagnóstico en X11
 
 ```sh
 systemctl --user status cursor-vivo
-systemctl --user stop cursor-vivo
-systemctl --user start cursor-vivo
+journalctl --user -u cursor-vivo -n 20
 ```
 
-## Prueba visual opcional
-
-Con el servicio activo, instala `xdotool` y `gir1.2-gtk-3.0`. Ejecuta `/usr/bin/python3 prueba15.py`. La prueba mueve el puntero durante unos segundos sobre una ventana temporal y muestra los tamaños en la terminal. Evita usar el mouse hasta que termine.
+Para la prueba visual opcional, instala `xdotool` y `gir1.2-gtk-3.0`. Ejecuta `/usr/bin/python3 prueba15.py` con la configuración inicial. La prueba mueve el puntero por una ventana temporal, muestra los tamaños y restaura la posición. No uses el mouse durante esos tres segundos.
 
 ## Desinstalación
 
 ```sh
 systemctl --user disable --now cursor-vivo.service
-rm ~/.config/systemd/user/cursor-vivo.service
-rm ~/.local/share/cursor-vivo/cursor-vivo ~/.local/share/cursor-vivo/atlas.bin
+gnome-extensions uninstall cursor-vivo@fernandodidier237-droid
+rm -f ~/.config/systemd/user/cursor-vivo.service ~/.local/share/applications/cursor-vivo.desktop
+rm -f ~/.local/share/cursor-vivo/{cursor-vivo,atlas.py,panel.py,schemas/gschemas.compiled,schemas/io.github.cursorvivo.gschema.xml}
+rm -f ~/.cache/cursor-vivo/{atlas.bin,lock}
 systemctl --user daemon-reload
 ```
+
+Si solo instalaste la versión Wayland, omite los comandos de systemd.
 
 ## Licencia
 

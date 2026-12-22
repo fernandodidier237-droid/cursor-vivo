@@ -5,6 +5,10 @@ After=graphical-session-pre.target
 ConditionEnvironment=XDG_SESSION_TYPE=x11
 
 [Service]
+Environment=GSETTINGS_SCHEMA_DIR=%h/.local/share/cursor-vivo/schemas
+Environment=RAYON_NUM_THREADS=2
+ExecStartPre=-/usr/bin/python3 %h/.local/share/cursor-vivo/atlas.py
+ReadWritePaths=%h/.cache/cursor-vivo -%t/dconf
 ExecStart=%h/.local/share/cursor-vivo/cursor-vivo
 Restart=on-failure
 RestartSec=3

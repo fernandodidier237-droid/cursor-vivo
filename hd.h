@@ -8,13 +8,14 @@ static double resolution;
 static int level=4;
 static void load_atlas(void){
  char path[4096];
- snprintf(path,sizeof path,"%s/.local/share/cursor-vivo/atlas.bin",getenv("HOME"));
+ snprintf(path,sizeof path,"%s/.cache/cursor-vivo/atlas.bin",getenv("HOME"));
  int fd=open(path,O_RDONLY);
  if(fd<0)return;
  struct stat st;
- if(!fstat(fd,&st)){
+ static ino_t current;
+ if(!fstat(fd,&st)&&st.st_ino!=current){
   void *p=mmap(NULL,st.st_size,PROT_READ,MAP_PRIVATE,fd,0);
-  if(p!=MAP_FAILED){atlas=p;words=st.st_size/4;}
+  if(p!=MAP_FAILED){if(atlas)munmap((void*)atlas,words*4);current=st.st_ino;atlas=p;words=st.st_size/4;}
  }
  close(fd);
 }

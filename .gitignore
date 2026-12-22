@@ -4,3 +4,4 @@
 /atlas.tmp
 *.log
 __pycache__/
+gschemas.compiled

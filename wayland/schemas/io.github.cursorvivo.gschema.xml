@@ -1,0 +1,10 @@
+<schemalist>
+ <schema id="io.github.cursorvivo" path="/io/github/cursorvivo/">
+  <key name="enabled" type="b"><default>true</default></key>
+  <key name="maximum" type="i"><range min="2" max="30"/><default>15</default></key>
+  <key name="sensitivity" type="i"><range min="1" max="10"/><default>5</default></key>
+  <key name="duration" type="i"><range min="80" max="500"/><default>220</default></key>
+  <key name="hold" type="i"><range min="100" max="1500"/><default>330</default></key>
+  <key name="preview" type="i"><default>0</default></key>
+ </schema>
+</schemalist>

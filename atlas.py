@@ -1,8 +1,17 @@
 from pathlib import Path
 import struct, json, cairo, gi
 gi.require_version("Rsvg","2.0")
-from gi.repository import Rsvg
-base=Path(__file__).resolve().parent
+from gi.repository import Rsvg, Gio
+import fcntl
+base=Path.home()/'.cache/cursor-vivo'
+base.mkdir(parents=True,exist_ok=True)
+lock=(base/'lock').open('w')
+fcntl.flock(lock,fcntl.LOCK_EX)
+settings=Gio.Settings.new('org.gnome.desktop.interface')
+size=settings.get_int('cursor-size')
+name=settings.get_string('cursor-theme')
+themes=[p/name for p in (Path.home()/'.local/share/icons', Path.home()/'.icons',Path('/usr/share/icons')) if (p/name/'cursors').is_dir()]
+themes=list(dict.fromkeys(themes+[Path('/usr/share/icons/Adwaita')]))
 def frames(path):
     b=path.read_bytes()
     for i in range(struct.unpack_from('<I',b,12)[0]):
@@ -17,9 +26,11 @@ def render(folder,info,small_width,small_height,scale):
     rect=Rsvg.Rectangle();rect.width=w;rect.height=h
     svg.render_document(cairo.Context(img),rect)
     img.flush()
-    return w,h,round(info['hotspot_x']*w/small_width),round(info['hotspot_y']*h/small_height),bytes(img.get_data())
+    _,sw,sh=svg.get_intrinsic_size_in_pixels()
+    if not sw or not sh: sw,sh=small_width,small_height
+    return w,h,round(info["hotspot_x"]*w/sw),round(info["hotspot_y"]*h/sh),bytes(img.get_data())
 def generate():
-    for theme in (Path.home()/'.local/share/icons/catppuccin-mocha-mauve-cursors', Path('/usr/share/icons/Adwaita')):
+    for theme in themes:
         count=0
         for p in sorted((theme/'cursors').iterdir()):
             if p.is_symlink() or not p.is_file():continue
@@ -27,14 +38,14 @@ def generate():
             for s,frame in frames(p):sizes.setdefault(s,[]).append(frame)
             folder=theme/'cursors_scalable'/p.name
             meta=folder/'metadata.json'
-            for i,small in enumerate(sizes.get(24,[])):
-                if meta.exists():
+            for i,small in enumerate(sizes.get(min(sizes,key=lambda n:abs(n-size)),[]) if sizes else []):
+                if meta.exists() and max(small[:2])<=64:
                     info=json.loads(meta.read_text())[i]
                     for scale in (4, 8, 15):
                         yield small,render(folder,info,small[0],small[1],scale)
                     count+=1
                     continue
-                elif i<len(sizes.get(96,[])):large=sizes[96][i]
+                elif i<len(sizes[max(sizes)]):large=sizes[max(sizes)][i]
                 else:continue
                 yield small,large
                 count+=1

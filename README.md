@@ -4,6 +4,10 @@
 
 Agita el mouse de lado a lado para localizar el puntero. Cada cambio de dirección lo hace crecer un poco más. Cuando paras, recupera su tamaño normal. Si cruzas de un enlace a un campo de texto, la mano se transforma en una barra sin perder el punto de clic.
 
+[![Buy Me a Coffee](docs/coffee.svg)](https://buymeacoffee.com/elfurbos)
+
+Los aportes aún no están habilitados.
+
 ## Preferencias
 
 Abre **Cursor Vivo** en el menú de aplicaciones. Puedes pausar el efecto, configurar un máximo entre 2× y 30×, cambiar la sensibilidad y elegir cuánto dura la ampliación y su animación. Los cambios se aplican al instante. **Probar sobre el puntero** muestra el máximo seleccionado sin necesidad de agitar el mouse.

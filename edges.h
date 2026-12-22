@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "weights.h"
+#include "outlines.h"
 // Separable tent filter across patch boundaries, in premultiplied ARGB.
 static void smooth_edges(uint32_t *p,int width,int height){
     const int radius=1;
@@ -77,6 +78,8 @@ static void infer(const uint32_t patch[9],int shift,int factor,
 
 static uint32_t *enlarge(const uint32_t *pixels,int width,int height,int f){
     if((f!=2&&f!=4&&f!=8)||width<1||height<1||width>1024/f||height>1024/f)return NULL;
+    uint32_t *flat=outline(pixels,width,height,f);
+    if(flat)return flat;
     int stride=width*f;
     uint32_t *result=calloc((size_t)stride*height*f,sizeof(uint32_t));
     if(!result)return NULL;

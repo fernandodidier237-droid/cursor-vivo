@@ -69,6 +69,6 @@ Cierra el panel y elige **Desinstalar** en `./setup.sh`. Tus preferencias perman
 
 ## Nitidez con IA local · X11
 
-La opción **Nitidez con IA local** está activada por defecto en el panel. El motor prioriza los SVG del tema. Si solo hay un mapa de bits y faltan píxeles, una red neuronal pequeña reconstruye los bordes a partir de vecindarios de 3×3. Se aplica también a cursores de aplicaciones que no coinciden con el tema. Para limitar la memoria, la imagen intermedia no supera 1024 píxeles por lado. No puede recuperar detalles que nunca estuvieron en el original.
+La opción **Nitidez con IA local** está activada por defecto en el panel. El motor prioriza los SVG del tema. Si solo hay un mapa de bits y faltan píxeles, primero se intenta reconstruir los contornos de iconos pequeños de dos colores. Si el icono no cumple los criterios, una red neuronal pequeña reconstruye los bordes a partir de vecindarios de 3×3. Se aplica también a cursores de aplicaciones que no coinciden con el tema. Para limitar la memoria, la imagen intermedia no supera 1024 píxeles por lado. No puede recuperar detalles que nunca estuvieron en el original.
 
 La inferencia se ejecuta en C, sin red ni dependencias de aprendizaje automático. El modelo se entrenó con formas geométricas sintéticas. Para regenerar los pesos de forma opcional, usa Python con PyTorch y ejecuta `python3 tools/train_edges.py` antes de compilar. No hace falta para instalar. La extensión de Wayland sigue usando la textura del compositor.

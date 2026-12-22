@@ -1,4 +1,4 @@
-> **Windows x64 · 4.0 Preview** — [Instalación, pruebas y limitaciones](windows/README.md). La guía siguiente corresponde a Linux.
+> **Windows x64 · 4.0 Preview 2** — [Instalación, pruebas y limitaciones](windows/README.md). La guía siguiente corresponde a Linux.
 
 # Cursor Vivo 3.2.0 — Smart Contours
 

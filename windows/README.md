@@ -1,15 +1,34 @@
-# Cursor Vivo 4.0 · Windows x64 Preview
+# Cursor Vivo 4.0 · Windows x64 · Preview 2
 
-Versión preliminar para probar en Windows 10 y 11 x64. Sin firma digital. Probada bajo Wine 11 en una pantalla virtual, pendiente de validación en Windows nativo. La versión estable de Linux sigue siendo 3.2.0.
+Versión de prueba para Windows 10 y 11 de 64 bits. Ejecutables sin firma digital. Las pruebas se hicieron con Wine 11 en un escritorio virtual. Falta probar en Windows real, especialmente pantallas con escalas distintas, juegos y cursores de aplicaciones externas. La versión publicada de Linux sigue siendo 3.2.0.
 
-Elige CursorVivo-Setup-x64.exe para instalar en tu cuenta sin permisos de administrador, o abre CursorVivo.exe directamente para probar sin instalar. Si eliges iniciar con Windows, conserva el ejecutable en la misma ubicación. Los ajustes se guardan en HKCU\Software\CursorVivo, incluso en modo portátil.
+## Primer uso
 
-1. Agita el mouse de lado a lado. Continúa para aumentar el tamaño. Pulsa Ctrl dos veces para ir directamente al máximo. Un clic cancela la ampliación.
-2. Selecciona Diario, Juegos o Presentación. Cambia los valores y pulsa Probar. Guarda antes de cambiar de perfil. Guardar oculta el panel. Pulsa el icono de la bandeja o vuelve a abrir el programa para recuperarlo.
-3. Pulsa Salir antes de actualizar o desinstalar desde Aplicaciones. El desinstalador elimina las preferencias y la entrada de inicio automático.
+- Cierra la versión anterior con **Salir**. Elige **CursorVivo-Setup-x64.exe** para instalar en tu cuenta o abre **CursorVivo.exe** para probar sin instalar. No hace falta abrir ambos.
+- Agita el mouse de lado a lado. Sigue agitando para aumentar el tamaño o pulsa Ctrl dos veces para ir al máximo. Un clic detiene el efecto.
+- En el perfil Diario, Juegos o Presentación puedes escribir los valores exactos. Probar aplica los valores a la sesión. Guardar conserva los cambios de los tres perfiles y oculta el panel. Si cierras sin guardar se pierden los cambios pendientes.
+- Pulsa el icono de la bandeja para volver al panel. Con el botón derecho puedes pausar, reanudar o salir. Si no ves el icono, vuelve a abrir el ejecutable.
+- El inicio automático es opcional. Si lo activas en la edición sin instalar, deja el ejecutable en el mismo sitio y desactiva esa opción antes de borrar el archivo.
 
-La capa ampliada deja pasar los clics y mantiene el cursor original visible. Puede verse una punta pequeña. Smart Contours y la red neuronal funcionan localmente. Las imágenes intermedias se limitan a 1024 px por lado y la capa a 2048 px. Los cursores animados muestran un fotograma. Podrían cambiar los colores de cursores invertidos o faltar los que dibujan algunos juegos. El modo Juegos comprueba si la ventana ocupa la pantalla. Pendiente probar escalas mixtas, juegos y monitores múltiples. No incluye los halos, exclusiones ni la carga SVG de Linux.
+## Novedades
 
-## Compilación
+- Tres efectos por perfil. Ampliación conserva la imagen del cursor activo. Ampliación y halo dibuja un aro de doble contraste alrededor del punto de clic. Solo halo mantiene el cursor original sin duplicarlo. En ese modo, el valor de ampliación controla el radio.
+- Para omitir aplicaciones escribe sus nombres de ejecutable separados por comas, por ejemplo `juego.exe, editor.exe`. Pulsa Guardar. Esta lista es común a todos los perfiles. Si Windows impide consultar el proceso, la exclusión podría no aplicarse.
+- El modo Juegos pausa el efecto si la ventana activa ocupa toda la pantalla. La IA y Smart Contours se ejecutan localmente en los dos modos de ampliación.
+- El panel solicita escalado por monitor. La app reduce la frecuencia de consulta en reposo, libera las imágenes al terminar cada gesto y detiene el temporizador al pausar.
 
-En Ubuntu con MinGW-w64 para x86_64 y NSIS, ejecuta ./windows/build.sh desde el repositorio. El resultado se guarda en windows/out. Ejecuta CursorVivo.exe /test para comprobar el gesto, descartar movimiento recto y renderizar flecha, mano y texto a 30×. El código de salida 0 indica éxito. El panel, la persistencia de ajustes, el doble Ctrl y la instalación y desinstalación se comprobaron por separado en Wine.
+## Límites y desinstalación
+
+La capa ampliada deja pasar los clics y mantiene el cursor original visible. Puede verse una punta pequeña. Para evitarla elige Solo halo. La imagen de la IA llega a 1024 px por lado y el cursor ampliado a 2048 px. Esto limita el aumento real para cursores muy grandes. Las animaciones de cursores muestran un solo fotograma. Los colores invertidos pueden cambiar. Algunos juegos dibujan cursores propios que Windows no entrega a la aplicación. No incluye la carga SVG de Linux.
+
+Los ajustes se guardan en HKCU\Software\CursorVivo, incluso al usar el ejecutable sin instalar. El arranque opcional usa la entrada CursorVivo de la clave Run del usuario. Cierra con Salir y desinstala desde Aplicaciones para retirar el programa instalado, sus preferencias y el inicio automático.
+
+## Compilación y pruebas
+
+En Ubuntu con MinGW-w64 para x86_64 y NSIS, ejecuta `./windows/build.sh` desde la raíz del código. El resultado se guarda en windows/out. Para las pruebas automáticas en Windows, abre PowerShell en la carpeta del ejecutable y usa:
+
+```powershell
+(Start-Process -FilePath .\\CursorVivo.exe -ArgumentList '/test' -Wait -PassThru).ExitCode
+```
+
+La prueba muestra capas brevemente y termina sin guardar ajustes. Un resultado 0 indica éxito. Comprueba rangos, cinco curvas de animación, movimiento recto y alterno, tres efectos con flecha, mano y texto, transparencia, ubicación del punto de clic y liberación de recursos tras 300 dibujos. La prueba no reemplaza la validación manual de escalado y rendimiento.

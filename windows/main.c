@@ -8,7 +8,8 @@ static double threshold;
 
 typedef struct {int zoom,sensitivity,hold,curve,sharp,game,ctrl;} Profile;
 static Profile profiles[3]={{15,5,600,0,1,0,1},{8,4,350,1,1,1,1},{30,7,1200,2,1,0,1}};
-static int selected,autorun;
+static int selected,autorun,paused;
+static DWORD modes[3];
 #define cfg profiles[selected]
 static HWND panel,layer;
 static NOTIFYICONDATAW tray;
@@ -74,39 +75,52 @@ static uint32_t blend(uint32_t a,uint32_t b,unsigned t){
  return ((((a&mask)*(256-t)+(b&mask)*t)>>8)&mask) |
         (((((a>>8)&mask)*(256-t)+((b>>8)&mask)*t))&0xff00ff00);
 }
+#include "visual.h"
 static int drawCursor(CURSORINFO *ci){
+ int mode=modes[selected],only=mode==2;
  int changed=ci->hCursor!=cached;
- if(changed && !capture(ci->hCursor))return 0;
- int W=(int)ceil(w*scale),H=(int)ceil(h*scale);
- if(W>2048||H>2048)return 0;
- POINT pos={ci->ptScreenPos.x-lround((hx+.5)*W/w-.5),ci->ptScreenPos.y-lround((hy+.5)*H/h-.5)};
- if(!changed&&W==ow&&H==oh&&IsWindowVisible(layer))
+ if(!only&&changed&&!capture(ci->hCursor))return 0;
+ if(only)cached=ci->hCursor;
+ double z=only?scale:fmin(scale,2048./max(w,h));
+ int W=only?0:(int)ceil(w*z),H=only?0:(int)ceil(h*z);
+ int offX=only?0:lround((hx+.5)*W/w-.5),offY=only?0:lround((hy+.5)*H/h-.5);
+ int radius=mode?lround(20+5*scale):0,margin=mode?radius+5:0;
+ int cx=max(offX,margin),cy=max(offY,margin);
+ int width=cx+max(W-offX,margin+!!mode),height=cy+max(H-offY,margin+!!mode);
+ POINT pos={ci->ptScreenPos.x-cx,ci->ptScreenPos.y-cy};
+ static int prevW,prevH,prevR;
+ if(!changed&&width==ow&&height==oh&&prevW==W&&prevH==H&&prevR==radius&&IsWindowVisible(layer))
   return SetWindowPos(layer,HWND_TOPMOST,pos.x,pos.y,0,0,SWP_NOSIZE|SWP_NOACTIVATE);
- if(W!=ow||H!=oh){
-  releaseSurface();surface=dib(canvas,W,H,&output);
+ if(width!=ow||height!=oh){
+  releaseSurface();surface=dib(canvas,width,height,&output);
   if(!surface)return 0;
-  original=SelectObject(canvas,surface);ow=W;oh=H;
+  original=SelectObject(canvas,surface);ow=width;oh=height;
  }
- int sw=w*factor,sh=h*factor;
- int xs[2048];
- for(int x=0;x<W;x++){int n=(int)((x+.5)*sw/W*256)-128;xs[x]=max(0,n);}
- for(int y=0;y<H;y++){
-  int n=(int)((y+.5)*sh/H*256)-128;
-  int v=max(0,n),iy=v>>8;
-  uint32_t *a=pixels+sw*iy,*b=pixels+sw*min(iy+1,sh-1);
-  for(int x=0;x<W;x++){
-   int u=xs[x],i=u>>8,j=min(i+1,sw-1);
-   output[y*W+x]=blend(blend(a[i],a[j],u&255),blend(b[i],b[j],u&255),v&255);
+ prevW=W;prevH=H;prevR=radius;
+ if(mode)memset(output,0,ow*oh*4);
+ if(!only){
+  int sw=w*factor,sh=h*factor,xs[2048];
+  for(int x=0;x<W;x++){int n=(int)((x+.5)*sw/W*256)-128;xs[x]=max(0,n);}
+  for(int y=0;y<H;y++){
+   int n=(int)((y+.5)*sh/H*256)-128;
+   int v=max(0,n),iy=v>>8;
+   uint32_t *a=pixels+sw*iy,*b=pixels+sw*min(iy+1,sh-1);
+   uint32_t *row=output+(cy-offY+y)*ow+cx-offX;
+   for(int x=0;x<W;x++){
+    int u=xs[x],i=u>>8,j=min(i+1,sw-1);
+    row[x]=blend(blend(a[i],a[j],u&255),blend(b[i],b[j],u&255),v&255);
+   }
   }
  }
+ if(mode)ring(cx,cy,radius,ow,oh);
  POINT src={0};
- SIZE size={W,H};BLENDFUNCTION bf={AC_SRC_OVER,0,255,AC_SRC_ALPHA};
+ SIZE size={ow,oh};BLENDFUNCTION bf={AC_SRC_OVER,0,255,AC_SRC_ALPHA};
  if(!UpdateLayeredWindow(layer,NULL,&pos,&size,canvas,&src,0,&bf,ULW_ALPHA))return 0;
  if(!IsWindowVisible(layer))ShowWindow(layer,SW_SHOWNOACTIVATE);
  return 1;
 }
 static void stopEffect(void){
- if(until)ShowWindow(layer,SW_HIDE);
+ if(until){ShowWindow(layer,SW_HIDE);releaseSurface();free(pixels);pixels=NULL;}
  until=0;scale=goal=1;cached=NULL;count=0;
 }
 static int fullscreen(void){
@@ -125,13 +139,21 @@ static double curve(double t){
  default:return t*t*(3-2*t);
  }
 }
+#include "exclusions.h"
 static void tick(int preview){
  static POINT last;
  static ULONGLONG tap;
- static int ctrl;
+ static int ctrl,slow;
+ static ULONGLONG busy;
+ if(paused){tap=0;return;}
  ULONGLONG now=GetTickCount64();
  CURSORINFO ci={.cbSize=sizeof ci};
- int down=GetAsyncKeyState(VK_CONTROL)<0;
+ int down=cfg.ctrl&&GetAsyncKeyState(VK_CONTROL)<0;
+ if(GetAsyncKeyState(VK_ESCAPE)<0){tap=0;stopEffect();return;}
+ // A normal Ctrl+C / Ctrl+V sequence must not trigger the locator.
+ if(down||ctrl){
+  for(int vk='0';vk<='Z';vk++)if(GetAsyncKeyState(vk)<0){tap=0;break;}
+ }
  if(cfg.ctrl&&down&&!ctrl){if(tap&&now-tap<370&&now-tap>55){preview=1;tap=0;}else tap=now;}
  ctrl=down;
  if(!GetCursorInfo(&ci)||ci.flags!=CURSOR_SHOWING||!ci.hCursor||
@@ -139,9 +161,19 @@ static void tick(int preview){
   stopEffect();return;
  }
  POINT pt=ci.ptScreenPos;int moved=pt.x!=last.x||pt.y!=last.y;last=pt;
+ if(moved||down||preview||until)busy=now;
+ int idle=now-busy>750;
+ if(idle!=slow){SetTimer(panel,1,idle?32:15,NULL);slow=idle;}
+ if(!until&&!preview&&!moved)return;
  if(cfg.game&&(until||preview||moved)&&fullscreen()){stopEffect();return;}
  threshold=pow(.86,cfg.sensitivity-5);
- if(preview||(moved&&shake(pt.x,pt.y,now,1))){
+ int triggered=preview||(moved&&shake(pt.x,pt.y,now,1));
+ static HWND foreground;
+ HWND activeWindow=GetForegroundWindow();
+ if((triggered||(until&&foreground!=activeWindow))&&excluded()){stopEffect();return;}
+ foreground=activeWindow;
+ if(triggered){
+  if(until&&now>=until)stopEffect();
   initial=scale;rise=now;
   goal=preview?cfg.zoom:fmin(cfg.zoom,until?goal+1.25*intensity:1+3*intensity);
   until=now+cfg.hold+300;
@@ -159,6 +191,11 @@ static void load(void){
  DWORD sz=sizeof profiles;Profile tmp[3];
  if(!RegGetValueW(HKEY_CURRENT_USER,key,L"Profiles",RRF_RT_REG_BINARY,NULL,tmp,&sz)&&sz==sizeof tmp)
   for(int i=0;i<3;i++)if(valid(tmp[i]))profiles[i]=tmp[i];
+ sz=sizeof exclusions;
+ if(RegGetValueW(HKEY_CURRENT_USER,key,L"Excluded",RRF_RT_REG_SZ,NULL,exclusions,&sz))exclusions[0]=0;
+ DWORD flags[3];sz=sizeof flags;
+ if(!RegGetValueW(HKEY_CURRENT_USER,key,L"Modes",RRF_RT_REG_BINARY,NULL,flags,&sz)&&sz==sizeof flags)
+  for(int i=0;i<3;i++)if(flags[i]<=2)modes[i]=flags[i];
  DWORD index=0;sz=sizeof index;
  if(!RegGetValueW(HKEY_CURRENT_USER,key,L"Selected",RRF_RT_REG_DWORD,NULL,&index,&sz)&&index<3)selected=index;
  autorun=!RegGetValueW(HKEY_CURRENT_USER,runKey,L"CursorVivo",RRF_RT_REG_SZ,NULL,NULL,NULL);
@@ -168,6 +205,8 @@ static void populate(void){
  SetDlgItemInt(panel,101,cfg.zoom,FALSE);SetDlgItemInt(panel,102,cfg.sensitivity,FALSE);
  SetDlgItemInt(panel,103,cfg.hold,FALSE);
  SendDlgItemMessageW(panel,104,CB_SETCURSEL,cfg.curve,0);
+ SendDlgItemMessageW(panel,112,CB_SETCURSEL,modes[selected],0);
+ EnableWindow(GetDlgItem(panel,105),modes[selected]!=2);
  CheckDlgButton(panel,105,!!cfg.sharp);CheckDlgButton(panel,106,!!cfg.game);
  CheckDlgButton(panel,107,!!cfg.ctrl);CheckDlgButton(panel,108,autorun);
 }
@@ -176,6 +215,7 @@ static int apply(int save){
  SendDlgItemMessageW(panel,104,CB_GETCURSEL,0,0),IsDlgButtonChecked(panel,105),IsDlgButtonChecked(panel,106),IsDlgButtonChecked(panel,107)};
  if(!valid(p)){MessageBoxW(panel,L"Revisa los rangos de los tres campos.",L"Cursor Vivo",MB_ICONWARNING);return 0;}
  stopEffect();cfg=p;
+ modes[selected]=SendDlgItemMessageW(panel,112,CB_GETCURSEL,0,0);
  if(!save)return 1;
  int startup=IsDlgButtonChecked(panel,108);
  if(startup!=autorun){
@@ -187,7 +227,10 @@ static int apply(int save){
   if(err)goto fail;
   autorun=startup;
  }
- if(RegSetKeyValueW(HKEY_CURRENT_USER,key,L"Profiles",REG_BINARY,profiles,sizeof profiles)||
+ GetDlgItemTextW(panel,113,exclusions,ARRAYSIZE(exclusions));
+ if(RegSetKeyValueW(HKEY_CURRENT_USER,key,L"Excluded",REG_SZ,exclusions,(wcslen(exclusions)+1)*sizeof(WCHAR))||
+ RegSetKeyValueW(HKEY_CURRENT_USER,key,L"Modes",REG_BINARY,modes,sizeof modes)||
+ RegSetKeyValueW(HKEY_CURRENT_USER,key,L"Profiles",REG_BINARY,profiles,sizeof profiles)||
  RegSetKeyValueW(HKEY_CURRENT_USER,key,L"Selected",REG_DWORD,&selected,sizeof selected))goto fail;
  return 1;
 fail:
@@ -201,21 +244,54 @@ static INT_PTR CALLBACK dialog(HWND wnd,UINT msg,WPARAM wp,LPARAM lp){
   panel=wnd;
   const WCHAR *items[]={L"Diario",L"Juegos",L"Presentación",L"Suave",L"Lineal",L"Rápida",L"Coseno",L"Instantánea suave"};
   for(int i=0;i<8;i++)SendDlgItemMessageW(wnd,i<3?100:104,CB_ADDSTRING,0,(LPARAM)items[i]);
+  const WCHAR *effects[]={L"Ampliación",L"Ampliación y halo",L"Solo halo"};
+  for(int i=0;i<3;i++)SendDlgItemMessageW(wnd,112,CB_ADDSTRING,0,(LPARAM)effects[i]);
+  SendDlgItemMessageW(wnd,113,EM_SETLIMITTEXT,ARRAYSIZE(exclusions)-1,0);
+  SetDlgItemTextW(wnd,113,exclusions);
   populate();return TRUE;
  }
+ case WM_DRAWITEM:
+  if(wp==120){header((DRAWITEMSTRUCT*)lp);return TRUE;}break;
  case WM_TIMER:tick(0);return TRUE;
  case WM_APP+1:
-  if(lp==WM_LBUTTONUP||lp==WM_RBUTTONUP){ShowWindow(wnd,SW_RESTORE);SetForegroundWindow(wnd);}
+  if(lp==WM_LBUTTONUP){ShowWindow(wnd,SW_RESTORE);SetForegroundWindow(wnd);}
+  if(lp==WM_RBUTTONUP){
+   HMENU menu=CreatePopupMenu();POINT pt;GetCursorPos(&pt);
+   AppendMenuW(menu,MF_STRING,1,L"Preferencias");
+   AppendMenuW(menu,MF_STRING,2,paused?L"Reanudar":L"Pausar");
+   AppendMenuW(menu,MF_SEPARATOR,0,NULL);AppendMenuW(menu,MF_STRING,3,L"Salir");
+   SetForegroundWindow(wnd);
+   int action=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTBUTTON,pt.x,pt.y,0,wnd,NULL);
+   DestroyMenu(menu);PostMessageW(wnd,WM_NULL,0,0);
+   if(action==1)ShowWindow(wnd,SW_RESTORE);
+   if(action==2){
+    paused=!paused;stopEffect();
+    if(paused)KillTimer(wnd,1);else SetTimer(wnd,1,15,NULL);
+    wcscpy(tray.szTip,paused?L"Cursor Vivo · Pausado":L"Cursor Vivo · Preferencias");
+    Shell_NotifyIconW(NIM_MODIFY,&tray);
+   }
+   if(action==3)DestroyWindow(wnd);
+  }
   return TRUE;
  case WM_COMMAND:
   switch(LOWORD(wp)){
   case 100:if(HIWORD(wp)==CBN_SELCHANGE){
-   stopEffect();selected=SendDlgItemMessageW(wnd,100,CB_GETCURSEL,0,0);populate();
+   int index=SendDlgItemMessageW(wnd,100,CB_GETCURSEL,0,0);
+   if(index<0||index>=3||!apply(0)){SendDlgItemMessageW(wnd,100,CB_SETCURSEL,selected,0);return TRUE;}
+   int startup=IsDlgButtonChecked(panel,108);
+   selected=index;populate();CheckDlgButton(panel,108,startup);
   }return TRUE;
-  case 109:if(apply(0))tick(1);return TRUE;
+  case 112:if(HIWORD(wp)==CBN_SELCHANGE)
+    EnableWindow(GetDlgItem(wnd,105),SendDlgItemMessageW(wnd,112,CB_GETCURSEL,0,0)!=2);
+   return TRUE;
+  case 109:
+   if(paused)MessageBoxW(wnd,L"Reanuda Cursor Vivo desde la bandeja para probarlo.",L"Cursor Vivo",MB_OK);
+   else if(apply(0))tick(1);
+   return TRUE;
   case IDOK:if(!apply(1))return TRUE;
    /* fall through */
   case 110:case IDCANCEL:
+   stopEffect();
    if(Shell_NotifyIconW(NIM_MODIFY,&tray))ShowWindow(wnd,SW_HIDE);else ShowWindow(wnd,SW_MINIMIZE);
    return TRUE;
   case 111:DestroyWindow(wnd);return TRUE;
@@ -227,13 +303,21 @@ static INT_PTR CALLBACK dialog(HWND wnd,UINT msg,WPARAM wp,LPARAM lp){
  return FALSE;
 }
 static int selftest(void){
+ if(valid((Profile){31,1,500,1,1,0,0})||valid((Profile){10,0,500,1,1,0,0}))return 9;
+ for(int c=0;c<5;c++){
+  cfg.curve=c;
+  if(fabs(curve(0))>.0001||fabs(curve(1)-1)>.0001)return 10;
+ }
+
  threshold=1;
  for(int i=0;i<20;i++)if(shake(i*25,20,i*20,1))return 11;
  count=0;
  for(int i=0;i<10;i++)if(shake(i%2*140,20,i*30,1))goto detected;
  return 12;
 detected:
- for(int i=0;i<3;i++){
+ for(int mode=0;mode<3;mode++){
+  cached=NULL;modes[0]=mode;
+  for(int i=0;i<3;i++){
   HCURSOR c=LoadCursorW(NULL,i==0?IDC_ARROW:i==1?IDC_HAND:IDC_IBEAM);
   CURSORINFO ci={sizeof ci,CURSOR_SHOWING,c,{500,400}};
   scale=30;
@@ -241,12 +325,38 @@ detected:
   int visible=0;
   for(int k=0;k<ow*oh;k++)visible+=(output[k]>>24)>0;
   if(!visible)return 16+i;
+  if(mode==0){
+   RECT bounds;if(!GetWindowRect(layer,&bounds))return 22;
+   if(bounds.left+lround((hx+.5)*ow/w-.5)!=ci.ptScreenPos.x||
+      bounds.top+lround((hy+.5)*oh/h-.5)!=ci.ptScreenPos.y)return 23;
+  }
+  if(mode==2&&(ow!=351||oh!=351||output[175*ow+175]))return 19;
+  ci.ptScreenPos.x-=1000;
+  if(!drawCursor(&ci))return 20;
+  for(int j=0;j<ow*oh;j++){
+   uint32_t p=output[j];
+   if((p&255)>(p>>24)||((p>>8)&255)>(p>>24)||((p>>16)&255)>(p>>24))return 21;
+  }
+  }
  }
+ // Repeated size changes must release the GDI bitmap and source pixels.
+ DWORD handles=GetGuiResources(GetCurrentProcess(),GR_GDIOBJECTS);
+ for(int cycle=0;cycle<30;cycle++){
+  modes[0]=cycle%3;until=1;
+  CURSORINFO ci={sizeof ci,CURSOR_SHOWING,LoadCursorW(NULL,IDC_ARROW),{-80,100}};
+  for(int j=1;j<=10;j++){
+   scale=j;
+   if(!drawCursor(&ci))return 24;
+  }
+  stopEffect();
+  if(surface||pixels||IsWindowVisible(layer))return 25;
+ }
+ if(GetGuiResources(GetCurrentProcess(),GR_GDIOBJECTS)>handles+2)return 26;
  return 0;
 }
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE prev,LPWSTR args,int show){
  (void)prev;(void)show;
- SetProcessDPIAware();
+
  int test=!wcscmp(args,L"/test");
  HANDLE lock=CreateMutexW(NULL,FALSE,L"Local\\CursorVivo4");
  if(!test&&GetLastError()==ERROR_ALREADY_EXISTS){

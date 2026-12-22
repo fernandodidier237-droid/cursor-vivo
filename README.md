@@ -45,3 +45,7 @@ rm ~/.config/systemd/user/cursor-vivo.service
 rm ~/.local/share/cursor-vivo/cursor-vivo ~/.local/share/cursor-vivo/atlas.bin
 systemctl --user daemon-reload
 ```
+
+## Licencia
+
+[MIT](LICENSE). Los temas de cursor mantienen sus propias licencias.

@@ -1,4 +1,4 @@
-# Cursor Vivo 3.1.0 — AI Upscaling
+# Cursor Vivo 3.2.0 — Smart Contours
 
 ![Simulación de la ampliación y el halo](docs/gesto.gif)
 

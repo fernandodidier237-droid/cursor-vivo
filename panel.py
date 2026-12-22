@@ -38,7 +38,7 @@ def open_panel(app):
     hero.get_first_child().set_size_request(64,64)
     hero.get_first_child().set_can_shrink(True)
     labels=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,valign=Gtk.Align.CENTER)
-    labels.append(Gtk.Label(label="Cursor Vivo  3.1.0",xalign=0,css_classes=['title-2']))
+    labels.append(Gtk.Label(label="Cursor Vivo  3.2.0",xalign=0,css_classes=['title-2']))
     labels.append(Gtk.Label(label=tr("Agita, localiza y sigue trabajando.","Shake, locate and carry on."),xalign=0,css_classes=['dim-label']))
     hero.append(labels)
     box.append(hero)

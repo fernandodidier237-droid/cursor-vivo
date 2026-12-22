@@ -1,4 +1,4 @@
-# Cursor Vivo 3.0
+# Cursor Vivo 3.1.0 — AI Upscaling
 
 ![Simulación de la ampliación y el halo](docs/gesto.gif)
 

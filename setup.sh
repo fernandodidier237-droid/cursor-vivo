@@ -1,7 +1,7 @@
 #!/bin/bash
 set -eu
 cd "$(dirname "$0")"
-action=$(zenity --list --title="Cursor Vivo 3.0" --column="Opciones" "Instalar o actualizar" "Ver versiones en GitHub" "Desinstalar" --height=290 --width=390) || exit 0
+action=$(zenity --list --title="Cursor Vivo 3.1.0" --column="Opciones" "Instalar o actualizar" "Ver versiones en GitHub" "Desinstalar" --height=290 --width=390) || exit 0
 case "$action" in
  "Instalar o actualizar")
    log=$(mktemp)
